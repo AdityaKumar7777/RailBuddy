@@ -1,0 +1,41 @@
+.fog-heading .rsOpen,.rbSchedule .rsInfo button{
+ display:inline-flex;align-items:center;gap:7px;background:#ffac18;color:#121f31;border:0;border-radius:8px;padding:9px 15px;font-weight:650;cursor:pointer;margin-left:auto
+}
+.fog-heading .rsOpen:hover,.rbSchedule .rsInfo button:hover{background:#ffc044}
+dialog.rbSchedule{position:fixed;inset:0;margin:0;width:100%;max-width:none;height:100dvh;max-height:none;background:#eff3f7;color:#142133;border:0;padding:0;overflow:auto;overscroll-behavior:contain}
+.rbSchedule .rsWrap{max-width:910px;margin:0 auto 40px;background:white;min-height:100%;box-shadow:0 5px 35px #14213312}
+.rbSchedule :is(.rsTop,.rsRoute,.rsInfo){display:flex;align-items:center;gap:16px;padding:18px 24px;flex-wrap:wrap}
+.rbSchedule .rsTop{background:#202e3e;color:white;border-bottom:4px solid #ffa912;flex-wrap:nowrap}
+.rbSchedule h2{font-size:clamp(18px,3vw,25px);color:white;margin:3px 0 0}
+.rbSchedule small{display:block;color:#516883;margin-top:3px;font-size:.88em}
+.rbSchedule .rsTop small{color:#ffc354;font-weight:600}
+.rbSchedule .rsTop button{color:white;border:1px solid #ffffff66;border-radius:50%;padding:8px;display:flex;cursor:pointer}
+.rbSchedule .rsRoute{justify-content:space-between}
+.rbSchedule label{font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px}
+.rbSchedule input{width:auto;padding:6px;border:1px solid #bdcbdb;border-radius:7px;color:inherit}
+.rbSchedule .rsInfo{background:#fff7e5;border-block:1px solid #ffdfa3;color:#874208}
+.rbSchedule p{padding:15px 24px;margin:0;font-size:14px;color:#465f78}
+.rbSchedule table{border-collapse:separate;border-spacing:0;width:100%;font-variant-numeric:tabular-nums;font-size:15px}
+.rbSchedule :is(td,th){text-align:center;padding:13px 6px;line-height:1.55;border-bottom:1px solid #e1e8ef}
+.rbSchedule thead th{position:sticky;top:0;z-index:2;background:#e6edf5;color:#344961}
+.rbSchedule tr>:nth-child(2){text-align:left;padding-left:23px}
+.rbSchedule td:nth-child(2){position:relative;border-left:3px solid #cedbe9}
+.rbSchedule .rsDot{position:absolute;left:-1.5px;top:50%;transform:translate(-50%,-50%);border-radius:50%;background:#849bb3;padding:5px;display:flex}
+.rbSchedule .rsHere{background:#e2f7ef;color:#006950}
+.rbSchedule .rsHere .rsDot{background:#007760;color:white}
+.rbSchedule td button{font-weight:650;cursor:pointer;text-align:left;color:inherit;overflow-wrap:anywhere}
+.rbSchedule td button:is(:hover,[aria-pressed=true]){text-decoration:underline;color:#006976}
+.rbSchedule .rsDay th{text-align:left;padding:9px 5%;background:#f5f8fc;color:#425b75;font-size:14px}
+.rbSchedule .rsDay svg{display:inline;vertical-align:middle;margin-right:5px}
+@media(max-width:560px){
+ .rbSchedule table{font-size:12px}
+ .rbSchedule :is(th,td){padding:10px 4px}
+ .rbSchedule tr>:nth-child(2){padding-left:15px;width:39%}
+ .rbSchedule :is(.rsTop,.rsRoute,.rsInfo,p){padding:13px;gap:10px}
+ .rbSchedule .rsInfo button{margin-left:0}
+ .fog-heading .rsOpen{font-size:13px;padding:7px 10px}
+}
+.rbSchedule .rsPassed .rsDot{background:#168160}
+.rbSchedule .rsPassed td button,.rbSchedule td:nth-child(n+3) small{color:#007055;font-weight:650}
+.rbSchedule td:nth-child(n+3) small{display:inline;margin-left:5px}
+@media(max-width:560px){.rbSchedule td:nth-child(n+3) small{display:block;margin:0}.rbSchedule td small+br{display:none}}

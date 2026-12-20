@@ -1,0 +1,253 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: RailBuddy Fog Mode - isolated hackathon stack
+Parameters:
+  WebOrigin:
+    Type: String
+    Default: http://127.0.0.1:5173
+    AllowedPattern: 'https://[a-zA-Z0-9.-]+|http://(localhost|127\.0\.0\.1):[0-9]+'
+  RailSecretArn:
+    Type: String
+    Default: ''
+    Description: Optional ARN of a plaintext Secrets Manager secret in this region
+  NotificationUser:
+    Type: String
+    Default: ''
+    Description: Cognito sub using the existing test topic. Other passengers use private topics.
+  EnablePolling:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true','false']
+Conditions:
+  HasSecret: !Not [!Equals [!Ref RailSecretArn, '']]
+  Poll: !Equals [!Ref EnablePolling, 'true']
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Timeout: 28
+    MemorySize: 384
+    Environment:
+      Variables:
+        TABLE: !Ref Records
+Resources:
+  Users:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: false
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 10
+          RequireLowercase: true
+          RequireUppercase: true
+          RequireNumbers: true
+          RequireSymbols: false
+  Client:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref Users
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      ExplicitAuthFlows: [ALLOW_USER_PASSWORD_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+  RailTesters:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: RailTesters
+      UserPoolId: !Ref Users
+  Admins:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: Admin
+      UserPoolId: !Ref Users
+  Records:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: pk, AttributeType: S}
+        - {AttributeName: sk, AttributeType: S}
+        - {AttributeName: queue, AttributeType: S}
+        - {AttributeName: due, AttributeType: N}
+      KeySchema:
+        - {AttributeName: pk, KeyType: HASH}
+        - {AttributeName: sk, KeyType: RANGE}
+      GlobalSecondaryIndexes:
+        - IndexName: Due
+          KeySchema:
+            - {AttributeName: queue, KeyType: HASH}
+            - {AttributeName: due, KeyType: RANGE}
+          Projection:
+            ProjectionType: INCLUDE
+            NonKeyAttributes: [version]
+      TimeToLiveSpecification: {AttributeName: ttl, Enabled: true}
+      StreamSpecification: {StreamViewType: NEW_IMAGE}
+  Http:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: [!Ref WebOrigin]
+        AllowMethods: [GET, POST, PUT, DELETE, OPTIONS]
+        AllowHeaders: [authorization, content-type]
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 15
+        ThrottlingRateLimit: 5
+      Auth:
+        DefaultAuthorizer: UserToken
+        Authorizers:
+          UserToken:
+            IdentitySource: '$request.header.Authorization'
+            JwtConfiguration:
+              audience: [!Ref Client]
+              issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${Users}
+  Alerts:
+    Type: AWS::SNS::Topic
+  Bus:
+    Type: AWS::Events::EventBus
+    Properties:
+      Name: !Sub ${AWS::StackName}-journeys
+  Failures:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 345600
+      SqsManagedSseEnabled: true
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: build/cloud/
+      Handler: index.api
+      Environment:
+        Variables:
+          KEY_ARN: !Ref RailSecretArn
+          POOL_ID: !Ref Users
+          PERSONAL_PREFIX: !Sub 'arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:rb-${Users}-'
+          DEMO_SUB: !Ref NotificationUser
+          TOPIC: !Ref Alerts
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: cognito-idp:AdminGetUser
+              Resource: !GetAtt Users.Arn
+            - Effect: Allow
+              Action: sns:ListSubscriptionsByTopic
+              Resource: !Ref Alerts
+            - Effect: Allow
+              Action: [sns:CreateTopic, sns:ListSubscriptionsByTopic, sns:Subscribe]
+              Resource: !Sub 'arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:rb-${Users}-*'
+        - DynamoDBCrudPolicy: {TableName: !Ref Records}
+        - Statement:
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !If [HasSecret, !Ref RailSecretArn, !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:railbuddy-disabled-000000']
+      Events:
+        Routes:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Http, Path: '/api/v1/{proxy+}', Method: ANY}
+        # Browsers send preflight requests without a Cognito access token.
+        Preflight:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Http
+            Path: '/api/v1/{proxy+}'
+            Method: OPTIONS
+            Auth:
+              Authorizer: NONE
+  ScheduleFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: build/cloud/
+      Handler: index.schedule
+      Environment:
+        Variables:
+          BUS: !Ref Bus
+      Policies:
+        - DynamoDBReadPolicy: {TableName: !Ref Records}
+        - Statement:
+            - Effect: Allow
+              Resource: !GetAtt Bus.Arn
+              Action: events:PutEvents
+      Events:
+        EveryMinute:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: 'rate(15 minutes)'
+            FlexibleTimeWindow: {Mode: 'OFF'}
+            State: !If [Poll, ENABLED, DISABLED]
+  EvaluateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: build/cloud/
+      Handler: index.evaluate
+      Timeout: 55
+      Environment:
+        Variables:
+          KEY_ARN: !Ref RailSecretArn
+      Policies:
+        - DynamoDBCrudPolicy: {TableName: !Ref Records}
+        - Statement:
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !If [HasSecret, !Ref RailSecretArn, !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:railbuddy-disabled-000000']
+      Events:
+        JourneyDue:
+          Type: EventBridgeRule
+          Properties:
+            EventBusName: !Ref Bus
+            Pattern:
+              source: [railbuddy.monitor]
+              detail-type: [JourneyDue]
+  DeliveryFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: build/cloud/
+      Handler: index.deliver
+      Environment:
+        Variables:
+          DEMO_SUB: !Ref NotificationUser
+          TOPIC: !Ref Alerts
+          POOL_ID: !Ref Users
+          PERSONAL_PREFIX: !Sub 'arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:rb-${Users}-'
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: cognito-idp:AdminGetUser
+              Resource: !GetAtt Users.Arn
+            - Effect: Allow
+              Action: sns:ListSubscriptionsByTopic
+              Resource: !Ref Alerts
+            - Effect: Allow
+              Action: [sns:Publish, sns:ListSubscriptionsByTopic]
+              Resource: !Sub 'arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:rb-${Users}-*'
+        - DynamoDBCrudPolicy: {TableName: !Ref Records}
+        - SNSPublishMessagePolicy: {TopicName: !GetAtt Alerts.TopicName}
+        - SQSSendMessagePolicy: {QueueName: !GetAtt Failures.QueueName}
+      Events:
+        Outbox:
+          Type: DynamoDB
+          Properties:
+            Stream: !GetAtt Records.StreamArn
+            StartingPosition: LATEST
+            BatchSize: 5
+            MaximumRetryAttempts: 3
+            BisectBatchOnFunctionError: true
+            DestinationConfig:
+              OnFailure: {Type: SQS, Destination: !GetAtt Failures.Arn}
+            FilterCriteria:
+              Filters:
+                - Pattern: '{"dynamodb":{"NewImage":{"latest":{"M":{"id":{"S":[{"exists":true}]}}}}}}'
+Outputs:
+  ApiBase:
+    Value: !Sub 'https://${Http}.execute-api.${AWS::Region}.amazonaws.com/api/v1'
+  UserPoolId:
+    Value: !Ref Users
+  ClientId:
+    Value: !Ref Client
+  AlertTopicArn:
+    Value: !Ref Alerts
+  TableName:
+    Value: !Ref Records
+  EventBus:
+    Value: !Ref Bus
+  DeadLetters:
+    Value: !Ref Failures

@@ -1,0 +1,33 @@
+{
+  "name": "railbuddy-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "npm run check && node scripts/build.mjs",
+    "test": "tsx --test test/*.test.ts test/*.test.js",
+    "start": "npm run build && node --env-file-if-exists=.env build/local.cjs",
+    "probe": "tsx --env-file-if-exists=.env scripts/probe.ts",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@aws-sdk/client-cognito-identity-provider": "^3.1194.0",
+    "@aws-sdk/client-dynamodb": "^3.1193.0",
+    "@aws-sdk/client-eventbridge": "^3.1193.0",
+    "@aws-sdk/client-secrets-manager": "^3.1193.0",
+    "@aws-sdk/client-sns": "^3.1193.0",
+    "@aws-sdk/lib-dynamodb": "^3.1193.0",
+    "web-push": "^3.6.7",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  }
+}

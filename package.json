@@ -1,0 +1,15 @@
+{
+  "name": "railbuddy",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "setup": "npm --prefix frontend ci && npm --prefix backend ci",
+    "test": "npm --prefix frontend test && npm --prefix backend test",
+    "full": "npm --prefix backend run build && npm --prefix frontend start",
+    "start": "npm run full",
+    "dev": "npm --prefix backend run build && npm --prefix frontend run dev",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "standalone": "npm --prefix frontend run standalone",
+    "evaluate": "npm --prefix frontend run evaluate"
+  }
+}

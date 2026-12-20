@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.railbuddy-data/
+.env*
+backend/build/
+.aws-sam/
+samconfig.toml

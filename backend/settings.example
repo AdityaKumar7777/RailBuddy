@@ -1,0 +1,4 @@
+# Copy to backend/.env on your own computer. Never commit that file.
+RAIL_API_KEY=
+# Optional local admin test only. Leave empty to disable.
+LOCAL_ADMIN_TOKEN=
